@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Swing Scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg-base:       #000000;
+  --bg-surface:    #0a0a0a;
+  --bg-card:       #0d0d0d;
+  --border:        #1a1a1a;
+  --border-hover:  #333333;
+  --text-main:     #ffffff;
+  --text-muted:    #999999;
+  --text-dim:      #555555;
+  --accent:        #ffffff;
+  --accent-glow:   rgba(255,255,255,0.12);
+  --green:         #4ade80;
+  --green-dim:     rgba(74,222,128,0.08);
+  --red:           #f87171;
+  --red-dim:       rgba(248,113,113,0.08);
+  --gold:          #fbbf24;
+  --gold-dim:      rgba(251,191,36,0.08);
+  --blue:          #60a5fa;
+  --font:          'Inter', -apple-system, sans-serif;
+  --mono:          'JetBrains Mono', monospace;
+  --ease:          cubic-bezier(0.16, 1, 0.3, 1);
+  --tr:            all 0.35s var(--ease);
+}
+
+[data-theme="light"] {
+  --bg-base:      #f5f5f5;
+  --bg-surface:   #ffffff;
+  --bg-card:      #fafafa;
+  --border:       #e5e5e5;
+  --border-hover: #cccccc;
+  --text-main:    #0a0a0a;
+  --text-muted:   #555555;
+  --text-dim:     #aaaaaa;
+  --accent:       #0a0a0a;
+  --accent-glow:  rgba(0,0,0,0.08);
+  --green:        #16a34a;
+  --green-dim:    rgba(22,163,74,0.08);
+  --red:          #dc2626;
+  --red-dim:      rgba(220,38,38,0.08);
+  --gold:         #d97706;
+  --gold-dim:     rgba(217,119,6,0.08);
+  --blue:         #2563eb;
+}
+
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; -webkit-font-smoothing:antialiased; }
+
+body {
+  font-family: var(--font);
+  background: var(--bg-base);
+  color: var(--text-main);
+  min-height: 100vh;
+  padding: 3rem 2rem 6rem;
+  transition: background 0.4s, color 0.4s;
+  overflow-x: hidden;
+}
+
+.noise {
+  position:fixed; top:0; left:0; width:100vw; height:100vh;
+  pointer-events:none; z-index:50; opacity:0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+[data-theme="light"] .noise { opacity: 0.012; }
+
+.ambient {
+  position:fixed; top:-20vh; left:50%; transform:translateX(-50%);
+  width:70vw; height:50vh;
+  background: radial-gradient(ellipse at center, var(--accent-glow) 0%, transparent 70%);
+  filter:blur(80px); pointer-events:none; z-index:0;
+}
+
+.wrap { max-width:1100px; margin:0 auto; position:relative; z-index:1; }
+
+/* ── Header ── */
+header { margin-bottom: 3.5rem; animation: fadeDown 0.7s var(--ease); }
+
+.header-top {
+  display:flex; justify-content:space-between; align-items:flex-end;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--text-muted);
+  margin-bottom: 1rem;
+  flex-wrap: wrap; gap: 1rem;
+}
+h1 {
+  font-size: 3rem; font-weight: 300;
+  letter-spacing: -0.04em; line-height: 1;
+  color: var(--text-main);
+}
+.header-right { display:flex; align-items:center; gap:1rem; flex-wrap:wrap; }
+.live-time {
+  font-family: var(--mono); font-size:0.85rem;
+  color: var(--text-muted); letter-spacing:0.05em;
+}
+.theme-btn {
+  background: transparent;
+  border: 1px solid var(--text-muted);
+  color: var(--text-muted);
+  padding: 0.35rem 0.85rem; border-radius: 99px;
+  font-family: var(--font); font-size:0.8rem; font-weight:500;
+  cursor:pointer; transition: var(--tr);
+}
+.theme-btn:hover { border-color:var(--border-hover); color:var(--text-main); }
+.rescan-btn {
+  background: var(--accent); color: var(--bg-base);
+  border: 1px solid var(--accent);
+  padding: 0.35rem 1.1rem; border-radius: 99px;
+  font-family: var(--font); font-size:0.8rem; font-weight:600;
+  cursor:pointer; transition: var(--tr);
+}
+.rescan-btn:hover { opacity:0.85; }
+.rescan-btn:disabled { opacity:0.3; cursor:not-allowed; }
+
+/* Fix: header-meta padding matches header-top padding-bottom (1.5rem) */
+.header-meta {
+  display:flex; justify-content:space-between; align-items:center;
+  padding-top: 1.5rem;
+  flex-wrap:wrap; gap:0.75rem;
+}
+.scan-label {
+  font-family: var(--mono); font-size:0.8rem;
+  color: var(--text-muted); text-transform:uppercase; letter-spacing:0.1em;
+}
+
+/* ── Stats Row ── */
+.stats-row {
+  display:grid; grid-template-columns: repeat(3, 1fr);
+  gap:0; border-top:1px solid var(--text-muted);
+  margin-bottom: 3.5rem;
+  animation: fadeIn 0.9s var(--ease);
+  text-align: center;
+}
+.stat-cell { padding: 1.5rem 0; }
+.stat-cell:first-child { padding-left:0; }
+.stat-cell:last-child { border-right:none; }
+.stat-cell:nth-child(4),
+.stat-cell:nth-child(5) { display: none; }
+.stat-num {
+  font-size: 2.5rem; font-weight:300;
+  letter-spacing:-0.03em; line-height:1;
+  color: var(--text-main); margin-bottom:0.4rem;
+}
+.stat-num.g    { color: var(--green); }
+.stat-num.gold { color: var(--gold); }
+.stat-lbl {
+  font-family: var(--mono); font-size:0.72rem;
+  color: var(--text-muted); text-transform:uppercase; letter-spacing:0.1em;
+}
+
+/* ── Section ── */
+.section { margin-bottom: 4rem; animation: slideUp 0.6s var(--ease); }
+.section-header {
+  display:flex; align-items:baseline; gap:1rem;
+  padding-bottom:1rem; border-bottom:1px solid var(--text-muted);
+  margin-bottom:1.5rem;
+}
+.section-title {
+  font-size:1.5rem; font-weight:300;
+  letter-spacing:-0.02em; color:var(--text-main);
+}
+.section-sub {
+  font-family: var(--mono); font-size:0.75rem;
+  color:var(--text-muted); letter-spacing:0.05em;
+}
+
+/* ── Signal Cards ── */
+.cards-grid {
+  display:grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px,1fr));
+  gap:1px; background:var(--bg-base);
+}
+.card {
+  background: var(--bg-base); padding:1.5rem;
+  transition: background 0.35s var(--ease);
+  animation: fadeIn 0.5s var(--ease);
+}
+.card:hover { background: var(--bg-surface); }
+.card.promoted { background: var(--green-dim); border-left: 2px solid var(--green); }
+.card.promoted:hover { background: rgba(74,222,128,0.10); }
+
+.card-top {
+  display:flex; justify-content:space-between; align-items:flex-start;
+  margin-bottom:1.25rem;
+}
+.card-sym {
+  font-size:1.25rem; font-weight:500;
+  letter-spacing:-0.01em; color:var(--text-main);
+}
+.card-sym a { color:inherit; text-decoration:none; transition:var(--tr); }
+.card-sym a:hover { color:var(--text-muted); }
+.card-date {
+  font-family:var(--mono); font-size:0.72rem;
+  color:var(--text-muted); text-align:right; line-height:1.6;
+}
+.promoted-tag {
+  display:inline-block; font-family:var(--mono); font-size:0.65rem;
+  color:var(--green); text-transform:uppercase;
+  letter-spacing:0.1em; margin-bottom:0.75rem;
+}
+.card-row {
+  display:flex; justify-content:space-between; align-items:center;
+  padding:0.45rem 0; border-bottom:1px solid var(--text-muted);
+}
+.card-row:last-child { border-bottom:none; }
+.card-lbl {
+  font-family:var(--mono); font-size:0.7rem;
+  color:var(--text-muted); text-transform:uppercase; letter-spacing:0.08em;
+}
+.card-val {
+  font-family:var(--mono); font-size:0.82rem;
+  font-weight:500; color:var(--text-main);
+}
+.card-val.g    { color:var(--green); }
+.card-val.r    { color:var(--red); }
+.card-val.gold { color:var(--gold); }
+.card-val.b    { color:var(--blue); }
+.card-val.dim  { color:var(--text-muted); }
+
+.entry-section {
+  margin-top:1rem; padding-top:1rem;
+  border-top:1px solid var(--text-muted);
+}
+.entry-label {
+  font-family:var(--mono); font-size:0.65rem;
+  color:var(--text-dim); text-transform:uppercase;
+  letter-spacing:0.12em; margin-bottom:0.6rem;
+}
+
+/* ── Watchlist Table ── */
+.table-wrap { overflow-x:auto; border-top:1px solid var(--text-muted); }
+table { width:100%; border-collapse:collapse; font-size:13px; }
+thead tr { border-bottom:1px solid var(--text-muted); }
+th {
+  padding:0.75rem 1rem; text-align:right;
+  font-family:var(--mono); font-size:0.65rem;
+  text-transform:uppercase; letter-spacing:0.1em;
+  color:var(--text-dim); font-weight:400; white-space:nowrap;
+}
+th:first-child, th:nth-child(2) { text-align:left; }
+td {
+  padding:1rem; text-align:right;
+  border-bottom:1px solid var(--text-muted);
+  font-family:var(--mono); font-size:0.8rem;
+  color:var(--text-muted); white-space:nowrap; transition: var(--tr);
+}
+td:first-child, td:nth-child(2) { text-align:left; font-family:var(--font); }
+tbody tr { transition: var(--tr); }
+tbody tr:hover td { color:var(--text-main); background:var(--bg-surface); }
+tbody tr:last-child td { border-bottom:none; }
+.sym-link { color:var(--text-main); text-decoration:none; font-weight:500; }
+.sym-link:hover { color:var(--text-muted); }
+.td-g    { color:var(--green) !important; }
+.td-r    { color:var(--red) !important; }
+.td-gold { color:var(--gold) !important; }
+.awaiting {
+  font-family:var(--mono); font-size:0.65rem;
+  color:var(--text-dim); text-transform:uppercase;
+  letter-spacing:0.1em; margin-left:0.5rem;
+}
+
+/* ── States ── */
+.spin-char { display:none; }
+.empty-state {
+  padding:3rem 0; color:var(--text-main);
+  font-family:var(--mono); font-size:0.8rem;
+  border-top:1px solid var(--text-muted);
+}
+.error-bar {
+  display:none; padding:0.75rem 1rem; margin-bottom:2rem;
+  border:1px solid var(--red); border-radius:4px;
+  color:var(--red); font-family:var(--mono); font-size:0.78rem;
+  background: var(--red-dim);
+}
+
+/* ── Scan ring ── */
+.scanning-state {
+  padding:5rem 2rem; text-align:center;
+  color:var(--text-muted); border-top:1px solid var(--text-muted);
+}
+.scan-ring-wrap {
+  position:relative; width:80px; height:80px;
+  margin: 0 auto 1.5rem;
+}
+.scan-ring {
+  width:80px; height:80px;
+  transform: rotate(-90deg);
+}
+.ring-track {
+  fill:none;
+  stroke: var(--border-hover);
+  stroke-width: 2;
+}
+.ring-fill {
+  fill:none;
+  stroke: var(--text-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 213.6;
+  stroke-dashoffset: 213.6;
+  animation: ring-spin 2.2s cubic-bezier(0.4,0,0.6,1) infinite;
+}
+@keyframes ring-spin {
+  0%   { stroke-dashoffset: 213.6; opacity:0.3; }
+  40%  { stroke-dashoffset: 53.4;  opacity:1; }
+  80%  { stroke-dashoffset: 0;     opacity:1; }
+  100% { stroke-dashoffset: 0;     opacity:0.3; }
+}
+.scan-ring-inner {
+  position:absolute; top:50%; left:50%;
+  transform:translate(-50%,-50%);
+}
+.scan-ring-icon {
+  font-family: var(--mono); font-size:1.1rem;
+  color:var(--text-muted);
+  animation: spin 1.8s linear infinite;
+  display:inline-block;
+}
+.scan-ring-label {
+  font-family: var(--mono); font-size:0.8rem;
+  color:var(--text-main); text-transform:uppercase;
+  letter-spacing:0.1em; margin-bottom:0.4rem;
+}
+.scan-ring-sub {
+  font-family: var(--mono); font-size:0.72rem;
+  color:var(--text-dim); letter-spacing:0.06em;
+}
+
+/* ── Animations ── */
+@keyframes fadeDown { from { opacity:0; transform:translateY(-16px); } to { opacity:1; transform:translateY(0); } }
+@keyframes slideUp  { from { opacity:0; transform:translateY(16px);  } to { opacity:1; transform:translateY(0); } }
+@keyframes fadeIn   { from { opacity:0; } to { opacity:1; } }
+@keyframes spin     { to { transform:rotate(360deg); } }
+
+::-webkit-scrollbar { width:4px; height:4px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border-hover); border-radius:4px; }
+
+@media (max-width:640px) {
+  body { padding:2rem 1rem 4rem; }
+  h1 { font-size:2rem; }
+  .stat-num { font-size:1.8rem; }
+  .cards-grid { grid-template-columns:1fr; }
+}
+</style>
+</head>
+<body>
+<div class="noise"></div>
+<div class="ambient"></div>
+
+<div class="wrap">
+
+  <header>
+    <div class="header-top">
+      <h1>Swing Scanner.</h1>
+      <div class="header-right">
+        <span class="live-time" id="live-time">—</span>
+        <button class="theme-btn" onclick="toggleTheme()" id="theme-btn">Light</button>
+        <button class="rescan-btn" id="rescan-btn" onclick="triggerRescan()">Rescan</button>
+      </div>
+    </div>
+    <div class="header-meta">
+      <span class="scan-label" id="scan-time">Awaiting scan…</span>
+      <span class="scan-label" id="scan-meta">Nifty 500 · Daily candles · 3–10 day holds</span>
+    </div>
+  </header>
+
+  <div class="stats-row">
+    <div class="stat-cell">
+      <div class="stat-num" id="s-total">—</div>
+      <div class="stat-lbl">Scanned</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num g" id="s-signals">—</div>
+      <div class="stat-lbl">Trade Ready</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-num gold" id="s-watch">—</div>
+      <div class="stat-lbl">Watchlist</div>
+    </div>
+  </div>
+
+  <div id="error-bar" class="error-bar"></div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">Trade Ready</span>
+      <span class="section-sub" id="signal-count">—</span>
+    </div>
+    <div id="signals-wrap"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-header">
+      <span class="section-title">Watchlist</span>
+      <span class="section-sub" id="watch-count">— awaiting MACD</span>
+    </div>
+    <div id="watchlist-wrap"></div>
+  </div>
+
+</div>
+
+<script>
+// ── Theme ─────────────────────────────────────────────────────────────────────
+function toggleTheme() {
+  const html   = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  document.getElementById('theme-btn').textContent = isDark ? 'Dark' : 'Light';
+  localStorage.setItem('theme', isDark ? 'light' : 'dark');
+}
+(function() {
+  const saved = localStorage.getItem('theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', saved);
+  document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('theme-btn');
+    if (btn) btn.textContent = saved === 'dark' ? 'Light' : 'Dark';
+  });
+})();
+
+// ── Live clock ────────────────────────────────────────────────────────────────
+function tick() {
+  const n = new Date();
+  const t = [n.getHours(), n.getMinutes(), n.getSeconds()]
+    .map(x => String(x).padStart(2,'0')).join(':');
+  const el = document.getElementById('live-time');
+  if (el) el.textContent = t;
+}
+tick(); setInterval(tick, 1000);
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function inr(n) {
+  if (n == null) return '—';
+  return '₹' + Number(n).toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+function num(n, d=4) { return n == null ? '—' : Number(n).toFixed(d); }
+function rr(e, t, sl) {
+  const r = e - sl; if (r <= 0) return '—';
+  return '1:' + ((t - e) / r).toFixed(1);
+}
+function pct(n) { return n == null ? '—' : (n >= 0 ? '+' : '') + Number(n).toFixed(2) + '%'; }
+
+// ── Render signals ────────────────────────────────────────────────────────────
+function renderSignals(signals) {
+  const wrap = document.getElementById('signals-wrap');
+  const cnt  = document.getElementById('signal-count');
+  cnt.textContent = signals.length + ' setup' + (signals.length !== 1 ? 's' : '');
+
+  if (!signals.length) {
+    wrap.innerHTML = '<div class="empty-state">No trade-ready setups today. Watchlist stocks move here when MACD confirms.</div>';
+    return;
+  }
+
+  wrap.innerHTML = '<div class="cards-grid">' + signals.map(s => {
+    const nse  = 'https://www.nseindia.com/get-quotes/equity?symbol=' + s.symbol;
+    const promo = s.promoted
+      ? '<div class="promoted-tag">↑ Promoted from watchlist' + (s.watchlist_since ? ' · ' + s.watchlist_since : '') + '</div>'
+      : '';
+    const optB = s.entry_close
+      ? `<div class="card-row"><span class="card-lbl">Entry B (close)</span><span class="card-val b">${inr(s.entry_close)}</span></div>
+         <div class="card-row"><span class="card-lbl">Target B</span><span class="card-val g">${inr(s.target_close)}</span></div>
+         <div class="card-row"><span class="card-lbl">R:R B</span><span class="card-val gold">${rr(s.entry_close, s.target_close, s.stop_loss)}</span></div>`
+      : `<div class="card-row"><span class="card-lbl">Entry B</span><span class="card-val dim">Not available</span></div>`;
+
+    return `<div class="card ${s.promoted ? 'promoted' : ''}">
+      <div class="card-top">
+        <div>${promo}<div class="card-sym"><a href="${nse}" target="_blank">${s.symbol}</a></div></div>
+        <div class="card-date">${s.date}<br>${s.setup_ago || ''}</div>
+      </div>
+      <div class="card-row"><span class="card-lbl">Close</span><span class="card-val">${inr(s.close)}</span></div>
+      <div class="card-row"><span class="card-lbl">SMA 44</span><span class="card-val gold">${inr(s.sma44)}</span></div>
+      <div class="card-row"><span class="card-lbl">vs SMA</span><span class="card-val ${s.sma_dist_pct >= 0 ? 'g' : 'r'}">${pct(s.sma_dist_pct)}</span></div>
+      <div class="card-row"><span class="card-lbl">MACD Hist</span><span class="card-val ${s.macd_histogram >= 0 ? 'g' : 'r'}">${s.macd_histogram >= 0 ? '+' : ''}${num(s.macd_histogram)}</span></div>
+      <div class="card-row"><span class="card-lbl">Volume</span><span class="card-val ${s.volume_confirmed ? 'g' : 'r'}">${s.volume_confirmed ? 'Confirmed' : 'Weak'}</span></div>
+      <div class="card-row"><span class="card-lbl">Resistance</span><span class="card-val r">${inr(s.resistance)}</span></div>
+      <div class="entry-section">
+        <div class="entry-label">Entry A — Breakout</div>
+        <div class="card-row"><span class="card-lbl">Entry A</span><span class="card-val b">${inr(s.entry_breakout)}</span></div>
+        <div class="card-row"><span class="card-lbl">Target A</span><span class="card-val g">${inr(s.target_breakout)}</span></div>
+        <div class="card-row"><span class="card-lbl">R:R A</span><span class="card-val gold">${rr(s.entry_breakout, s.target_breakout, s.stop_loss)}</span></div>
+      </div>
+      <div class="entry-section">
+        <div class="entry-label">Entry B — Close</div>
+        ${optB}
+      </div>
+      <div class="entry-section">
+        <div class="entry-label">Risk</div>
+        <div class="card-row"><span class="card-lbl">Stop Loss</span><span class="card-val r">${inr(s.stop_loss)}</span></div>
+        <div class="card-row"><span class="card-lbl">SL (below low)</span><span class="card-val dim">${inr(s.sl_below_low)}</span></div>
+        <div class="card-row"><span class="card-lbl">SL (below SMA)</span><span class="card-val dim">${inr(s.sl_below_sma)}</span></div>
+      </div>
+    </div>`;
+  }).join('') + '</div>';
+}
+
+// ── Render watchlist ──────────────────────────────────────────────────────────
+function renderWatchlist(items) {
+  const wrap = document.getElementById('watchlist-wrap');
+  const cnt  = document.getElementById('watch-count');
+  cnt.textContent = items.length + ' stock' + (items.length !== 1 ? 's' : '') + ' awaiting MACD';
+
+  if (!items.length) {
+    wrap.innerHTML = '<div class="empty-state">No stocks on the watchlist.</div>';
+    return;
+  }
+
+  wrap.innerHTML = `<div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>#</th><th>Symbol</th><th>Setup</th>
+        <th>Close</th><th>SMA 44</th><th>vs SMA</th>
+        <th>MACD</th><th>Histogram</th><th>Vol</th>
+      </tr></thead>
+      <tbody>${items.map((s, i) => {
+        const nse  = 'https://www.nseindia.com/get-quotes/equity?symbol=' + s.symbol;
+        const dCls = s.sma_dist_pct >= 0 ? 'td-g' : 'td-r';
+        const hCls = s.macd_histogram >= 0 ? 'td-g' : 'td-r';
+        return `<tr>
+          <td style="color:var(--text-dim)">${i+1}</td>
+          <td><a class="sym-link" href="${nse}" target="_blank">${s.symbol}</a></td>
+          <td>${s.date} <span class="awaiting">${s.setup_ago||''}</span></td>
+          <td>${inr(s.close)}</td>
+          <td class="td-gold">${inr(s.sma44)}</td>
+          <td class="${dCls}">${pct(s.sma_dist_pct)}</td>
+          <td>${num(s.macd)}</td>
+          <td class="${hCls}">${s.macd_histogram >= 0 ? '+' : ''}${num(s.macd_histogram)}</td>
+          <td class="${s.volume_confirmed ? 'td-g' : 'td-r'}">${s.volume_confirmed ? '✓' : '○'}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>
+  </div>`;
+}
+
+// ── Poll ──────────────────────────────────────────────────────────────────────
+async function poll() {
+  try {
+    const data = await (await fetch('/api/results')).json();
+    const btn  = document.getElementById('rescan-btn');
+    const err  = document.getElementById('error-bar');
+
+    err.style.display = data.error ? 'block' : 'none';
+    if (data.error) err.textContent = data.error;
+
+    if (data.scanning) {
+      btn.disabled = true; btn.textContent = 'Scanning…';
+      document.getElementById('signals-wrap').innerHTML = `
+        <div class="scanning-state">
+          <div class="scan-ring-wrap">
+            <svg class="scan-ring" viewBox="0 0 80 80">
+              <circle class="ring-track" cx="40" cy="40" r="34"/>
+              <circle class="ring-fill" cx="40" cy="40" r="34"/>
+            </svg>
+            <div class="scan-ring-inner">
+              <span class="scan-ring-icon">◌</span>
+            </div>
+          </div>
+          <div class="scan-ring-label">Scanning Nifty 500</div>
+          <div class="scan-ring-sub">Page updates automatically</div>
+        </div>`;
+      document.getElementById('watchlist-wrap').innerHTML = '';
+    } else {
+      btn.disabled = false; btn.textContent = 'Rescan';
+      if (data.scan_time) {
+        document.getElementById('s-total').textContent   = data.total_scanned || '—';
+        document.getElementById('s-signals').textContent = data.signals.length;
+        document.getElementById('s-watch').textContent   = data.watchlist_items.length;
+        document.getElementById('scan-time').textContent = 'Last scan — ' + data.scan_time;
+        renderSignals(data.signals);
+        renderWatchlist(data.watchlist_items);
+      }
+    }
+  } catch(e) {}
+}
+
+async function triggerRescan() {
+  await fetch('/api/rescan', {method:'POST'});
+  poll();
+}
+
+poll();
+setInterval(poll, 10000);
+</script>
+</body>
+</html>
